@@ -17,15 +17,35 @@ const httpServer = createServer(app);
 const PORT = process.env.PORT || 5000;
 const AI_ENGINE_URL =
   process.env.AI_ENGINE_URL || "http://127.0.0.1:8000";
+  const AI_ENGINE_SECRET = process.env.AI_ENGINE_SECRET;
 
 const MONGODB_URI = process.env.MONGODB_URI;
 
 app.use(helmet());
-app.use(cors({ origin: "http://localhost:5173" }));
+
+const allowedOrigins = [
+  "http://localhost:5173",
+  ...(process.env.FRONTEND_URL || "")
+    .split(",")
+    .map(origin => origin.trim())
+    .filter(Boolean)
+];
+
+const corsOptions = {
+  origin: (origin, callback) => {
+    if (!origin || allowedOrigins.includes(origin)) {
+      callback(null, true);
+    } else {
+      callback(new Error("Not allowed by CORS"));
+    }
+  }
+};
+
+app.use(cors(corsOptions));
 app.use(express.json({ limit: "1mb" }));
 
 const io = new Server(httpServer, {
-  cors: { origin: "http://localhost:5173" }
+  cors: corsOptions
 });
 
 // ==========================================
@@ -245,7 +265,11 @@ app.post("/api/sentinel/disruptions", async (req, res) => {
         shortage_kg: shortageKg,
         order_id: orderId
       },
-      { timeout: 30000 }
+      { timeout: 30000,
+        headers: {
+    "x-internal-secret": AI_ENGINE_SECRET
+       }
+    }
     );
 
     const analysis = aiResponse.data.analysis;

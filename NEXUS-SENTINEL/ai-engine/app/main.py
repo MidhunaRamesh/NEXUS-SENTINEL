@@ -1,8 +1,8 @@
-
 import os
+import secrets
 import networkx as nx
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Header, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 from dotenv import load_dotenv
@@ -612,7 +612,30 @@ def health():
 # ==========================================
 
 @app.post("/analyze")
-def analyze_disruption(request: DisruptionRequest):
+def analyze_disruption(
+    request: DisruptionRequest,
+    x_internal_secret: str | None = Header(default=None)
+):
+
+    expected_secret = os.getenv("AI_ENGINE_SECRET")
+
+    if not expected_secret:
+        raise HTTPException(
+            status_code=503,
+            detail="AI Engine authentication is not configured."
+        )
+
+    if (
+        not x_internal_secret
+        or not secrets.compare_digest(
+            x_internal_secret,
+            expected_secret
+        )
+    ):
+        raise HTTPException(
+            status_code=401,
+            detail="Unauthorized AI Engine request."
+        )
 
     # --------------------------------------
     # STEP 1: SPECIALIST AGENT EXECUTION
